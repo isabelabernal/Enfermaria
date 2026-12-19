@@ -39,6 +39,7 @@ textarea.big{min-height:62vh}
 .row{display:grid;grid-template-columns:2fr 1.3fr 1fr auto;gap:8px;align-items:end;margin-bottom:8px}
 .row.d{grid-template-columns:2fr 1.3fr auto auto}
 .row.lab{grid-template-columns:170px 1fr auto}
+.row.cult{grid-template-columns:170px 220px 1fr auto}
 .old{color:var(--warn);font-size:12px;font-weight:600}
 .acts.top{margin:0 0 6px}
 .prev{margin-top:18px}
@@ -55,7 +56,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog label{margin-bottom:10px}
 .chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink)}
 .chk input{width:auto}
-@media (max-width:800px){.wrap{grid-template-columns:1fr}aside{border-right:none}body.det aside{display:none}body:not(.det) main{display:none}.back{display:inline-block}.row,.row.d,.row.lab{grid-template-columns:1fr 1fr}.row.lab label:nth-child(2){grid-column:1/-1}}
+@media (max-width:800px){.wrap{grid-template-columns:1fr}aside{border-right:none}body.det aside{display:none}body:not(.det) main{display:none}.back{display:inline-block}.row,.row.d,.row.lab,.row.cult{grid-template-columns:1fr 1fr}.row.lab label:nth-child(2),.row.cult label:nth-child(3){grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -284,6 +285,14 @@ function renderDetail(){
       <label>Resultados<textarea rows="2" data-arr="labs" data-i="${l.i}" data-k="texto" placeholder="HB 9,7 | HT 30,9 | LEUCO 9760 | CR 13,3 | NA 139 | K 6,1">${esc(l.texto||'')}</textarea></label>
       <button class="del" data-act="rmLab" data-id="${l.i}">×</button></div>`).join('')}
     <button class="lnk" data-act="addLab">+ laboratório</button>
+    <h3>Culturas</h3>
+    ${(p.culturas||[]).map((c,i)=>({...c,i})).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).map(c=>`<div class="row cult">
+      <label>Coleta<input type="date" data-arr="culturas" data-i="${c.i}" data-k="data" value="${esc(c.data||'')}"></label>
+      <label>Material<input list="dlCult" data-arr="culturas" data-i="${c.i}" data-k="material" value="${esc(c.material||'')}" placeholder="Hemocultura 1/2"></label>
+      <label>Resultado (vazio = em andamento)<textarea rows="2" data-arr="culturas" data-i="${c.i}" data-k="resultado" placeholder="Negativa / E. coli ESBL – sensível a meropenem…">${esc(c.resultado||'')}</textarea></label>
+      <button class="del" data-act="rmCult" data-id="${c.i}">×</button></div>`).join('')}
+    <button class="lnk" data-act="addCult">+ cultura</button>
+    <datalist id="dlCult"><option>Hemocultura 1/2</option><option>Hemocultura 2/2</option><option>Urocultura</option><option>Cultura de secreção traqueal</option><option>Cultura de ponta de cateter</option><option>Cultura de líquido pleural</option><option>Cultura de LCR</option><option>Cultura de ferida</option><option>Swab de vigilância</option></datalist>
     <h3>Evolução do dia</h3>
     ${tx(p,'evolucao','Subjetivo e estado geral',4,'Queixas, aceitação de dieta, diurese, evacuações, sono…')}
     <h3>Exame físico</h3>
@@ -348,6 +357,8 @@ function textoEvolucao(p){
   const br=p.bradenHoje?`${p.bradenHoje} (${riscoBraden(p.bradenHoje)})`:'_';
   const labs=(p.labs||[]).filter(l=>(l.texto||'').trim()).sort((a,b)=>(b.data||'').localeCompare(a.data||''))
     .map(l=>`- ${l.data?ddmm(l.data):'_'}: ${limpa(l.texto).join(' | ')}`).join('\n')||'_';
+  const culturas=(p.culturas||[]).filter(c=>(c.material||'').trim()||(c.resultado||'').trim()).sort((a,b)=>(b.data||'').localeCompare(a.data||''))
+    .map(c=>`- ${c.data?ddmm(c.data):'_'} ${v(c.material).toUpperCase()}: ${vazio(c.resultado)?'EM ANDAMENTO':limpa(c.resultado).join(' ')}`).join('\n')||'_';
   const umaLinha=t=>vazio(t)?'_':limpa(t).join('; ');
   return [
     `EVOLUÇÃO CLÍNICA MÉDICA – DIH ${p.dih?ddmm(p.dih)+' (D'+diaN(p.dih)+')':'_'}`,
@@ -363,6 +374,7 @@ function textoEvolucao(p){
     '#HD:',problemas(p.problemas),
     '#EXAMES COMPLEMENTARES:',itens(p.examesCompl),
     '#EXAMES LABORATORIAIS:',labs,
+    '#CULTURAS:',culturas,
     '#EVOLUÇÃO:',vazio(p.evolucao)?'_':limpa(p.evolucao).join('\n'),
     '#EXAME FÍSICO:',itens(p.exameFisico),
     '#FUNCIONALIDADE E PELE:',
@@ -406,7 +418,7 @@ document.addEventListener('click',async e=>{
   switch(act){
     case 'novo':{
       if(!ready()){openCfg();return}
-      const n={id:uid(),criado:Date.now(),status:'internado',leito:'',iniciais:'',idade:'',dih:hoje(),notas:'',atbs:[],disp:[],evolucoes:[],labs:[]};
+      const n={id:uid(),criado:Date.now(),status:'internado',leito:'',iniciais:'',idade:'',dih:hoje(),notas:'',atbs:[],disp:[],evolucoes:[],labs:[],culturas:[]};
       S.data.pacientes.push(n);S.sel=n.id;S.tab='evol';S.altas=false;touch(n);renderAll();
       const l=document.querySelector('[data-f="leito"]');if(l)l.focus();break}
     case 'sel':S.sel=id;renderAll();window.scrollTo(0,0);break;
@@ -427,6 +439,8 @@ document.addEventListener('click',async e=>{
     case 'copiarTudo':copiar(textoEvolucao(p));break;
     case 'addLab':p.labs=p.labs||[];p.labs.push({data:hoje(),texto:''});touch(p);renderDetail();break;
     case 'rmLab':if(confirm('Excluir este laboratório?')){p.labs.splice(+id,1);touch(p);renderDetail()}break;
+    case 'addCult':p.culturas=p.culturas||[];p.culturas.push({data:hoje(),material:'',resultado:''});touch(p);renderDetail();break;
+    case 'rmCult':if(confirm('Excluir esta cultura?')){p.culturas.splice(+id,1);touch(p);renderDetail()}break;
     case 'salvarHist':{
       p.evolucoes=p.evolucoes||[];
       const d=hoje(),ja=p.evolucoes.find(x=>x.data===d);
