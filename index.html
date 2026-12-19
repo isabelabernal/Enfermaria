@@ -38,6 +38,11 @@ textarea{resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-
 textarea.big{min-height:62vh}
 .row{display:grid;grid-template-columns:2fr 1.3fr 1fr auto;gap:8px;align-items:end;margin-bottom:8px}
 .row.d{grid-template-columns:2fr 1.3fr auto auto}
+.row.lab{grid-template-columns:170px 1fr auto}
+.old{color:var(--warn);font-size:12px;font-weight:600}
+.acts.top{margin:0 0 6px}
+.prev{margin-top:18px}
+textarea{font-family:inherit}
 .calc{font-size:13px;color:var(--acc);font-weight:600;padding:0 4px 10px;white-space:nowrap}
 .warn{color:var(--warn);font-size:13px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
@@ -50,7 +55,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog label{margin-bottom:10px}
 .chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink)}
 .chk input{width:auto}
-@media (max-width:800px){.wrap{grid-template-columns:1fr}aside{border-right:none}body.det aside{display:none}body:not(.det) main{display:none}.back{display:inline-block}.row,.row.d{grid-template-columns:1fr 1fr}}
+@media (max-width:800px){.wrap{grid-template-columns:1fr}aside{border-right:none}body.det aside{display:none}body:not(.det) main{display:none}.back{display:inline-block}.row,.row.d,.row.lab{grid-template-columns:1fr 1fr}.row.lab label:nth-child(2){grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -219,25 +224,40 @@ const inp=(p,f,l,type='text',ph='',extra='')=>`<label>${l}<input type="${type}" 
 const sel=(p,f,l,opts)=>`<label>${l}<select data-f="${f}"><option value=""></option>${opts.map(o=>`<option${p[f]===o?' selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
 const ta=(p,f,l,rows=3,ph='',cls='')=>`<label>${l}<textarea class="${cls}" data-f="${f}" rows="${rows}" placeholder="${esc(ph)}">${esc(p[f]??'')}</textarea></label>`;
 
+const ultima=(p,f)=>p.ed&&p.ed[f]&&p.ed[f]!==hoje()?`<span class="old">última edição ${ddmm(p.ed[f])}, ainda não atualizado hoje</span>`:'';
+const tx=(p,f,l,rows,ph='')=>`<label>${l} ${ultima(p,f)}<textarea data-f="${f}" rows="${rows}" placeholder="${esc(ph)}">${esc(p[f]??'')}</textarea></label>`;
+const ordEvs=p=>[...(p.evolucoes||[])].sort((a,b)=>(b.data||'').localeCompare(a.data||'')||(b.criado||0)-(a.criado||0));
+
 function renderDetail(){
   const p=pac();
   document.body.classList.toggle('det',!!p);
   if(!p){$('#main').innerHTML=`<p class="mute">${ready()?'Selecione um paciente ou toque em + Paciente.':'Configure a conexão com o GitHub em “Conexão”.'}</p>`;return}
+  if(!['evol','notas','hist'].includes(S.tab))S.tab='evol';
   const tab=S.tab;
   let h=`<button class="lnk back" data-act="back">‹ Leitos</button>
-  <h2>Leito ${esc(v(p.leito))} ${esc(p.iniciais||'')}${p.idade?', '+esc(p.idade):''}${p.status==='alta'?' <span class="mute">(alta '+ddmm(p.dataAlta)+')</span>':''}</h2>
-  <div class="tabs">${[['notas','Notas'],['dados','Dados'],['evo','Evoluções']].map(([k,n])=>`<button class="${tab===k?'on':''}" data-act="tab" data-id="${k}">${n}</button>`).join('')}</div>`;
+  <h2>Leito ${esc(v(p.leito))} ${esc(p.iniciais||'')}${p.idade?', '+esc(p.idade):''}${p.dih?' · DIH '+ddmm(p.dih)+(p.status==='alta'?'':' (D'+diaN(p.dih)+')'):''}${p.status==='alta'?' <span class="mute">(alta '+ddmm(p.dataAlta)+')</span>':''}</h2>
+  <div class="tabs">${[['evol','Evolução'],['notas','Notas'],['hist','Histórico ('+(p.evolucoes||[]).length+')']].map(([k,n])=>`<button class="${tab===k?'on':''}" data-act="tab" data-id="${k}">${n}</button>`).join('')}</div>`;
   if(tab==='notas'){
     h+=ta(p,'notas','Bloco de notas (salva sozinho)',20,'Anotações livres do paciente…','big');
-  }else if(tab==='dados'){
-    h+=`<h3>Identificação</h3><div class="grid">
+  }else if(tab==='evol'){
+    const labs=(p.labs||[]).map((l,i)=>({...l,i})).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+    h+=`<div class="acts top">
+      <button class="pri" data-act="copiarTudo">Copiar evolução completa</button>
+      <button data-act="salvarHist">Salvar no histórico de hoje</button>
+    </div>
+    <h3>Identificação</h3><div class="grid">
       ${inp(p,'leito','Leito')}
       ${inp(p,'iniciais','Iniciais (sem nome, CPF ou prontuário)','text','','autocapitalize="characters"')}
       ${inp(p,'idade','Idade','text','','inputmode="numeric"')}
       ${inp(p,'dih','Data da internação','date')}
     </div><div class="calc" id="cDih"></div>
-    <h3>Diagnóstico</h3><div class="grid">${inp(p,'dx','Dx principal')}${inp(p,'alergias','Alergias')}</div>
-    ${ta(p,'comorb','Comorbidades',2)}
+    <h3>Admissão</h3>
+    <div class="grid">${inp(p,'dx','HD (resumo)','text','ex.: PRECORDIALGIA / IRC')}${inp(p,'alergias','Alergias','text','nega')}</div>
+    ${ta(p,'hpma','HPMA',3)}
+    ${ta(p,'comorb','AP (antecedentes pessoais)',2)}
+    ${ta(p,'muc','MUC (medicações de uso contínuo)',2)}
+    <h3>Problemas (#HD)</h3>
+    ${tx(p,'problemas','Um problema por linha; comece com > para hipóteses ou detalhes',4,'PRECORDIALGIA + DISPNEIA\n> TEP?\n> CARDÍACO?')}
     <h3>Antibióticos</h3>
     ${(p.atbs||[]).map((a,i)=>`<div class="row">
       <label>Droga<input data-arr="atbs" data-i="${i}" data-k="nome" value="${esc(a.nome||'')}"></label>
@@ -246,7 +266,7 @@ function renderDetail(){
       <button class="del" data-act="rmAtb" data-id="${i}">×</button></div>
       <div class="calc" id="cAtb${i}"></div>`).join('')}
     <button class="lnk" data-act="addAtb">+ antibiótico</button>
-    <h3>Dispositivos</h3>
+    <h3>Dispositivos e profilaxia</h3>
     ${(p.disp||[]).map((d,i)=>`<div class="row d">
       <label>Tipo<input list="dlDisp" data-arr="disp" data-i="${i}" data-k="tipo" value="${esc(d.tipo||'')}"></label>
       <label>Inserção<input type="date" data-arr="disp" data-i="${i}" data-k="inicio" value="${esc(d.inicio||'')}"></label>
@@ -254,10 +274,21 @@ function renderDetail(){
       <button class="del" data-act="rmDisp" data-id="${i}">×</button></div>`).join('')}
     <button class="lnk" data-act="addDisp">+ dispositivo</button>
     <datalist id="dlDisp"><option>AVP</option><option>CVC</option><option>PICC</option><option>SVD</option><option>SNE</option><option>GTT</option></datalist>
-    <h3>Profilaxia TEV</h3>
-    <div class="grid">${inp(p,'tev','Profilaxia','text','','list="dlTev"')}</div>
+    <div class="grid" style="margin-top:8px">${inp(p,'tev','Profilaxia TEV','text','','list="dlTev"')}</div>
     <datalist id="dlTev"><option>Enoxaparina</option><option>HNF</option><option>Mecânica</option><option>Contraindicada (motivo: )</option></datalist>
-    <h3>Pesquisa – preencher todo dia</h3>
+    <h3>Exames complementares</h3>
+    ${tx(p,'examesCompl','Imagem, ECG, laudos (com a data)',4,'ANGIOTC (17/12): …\nECG (14/12): …')}
+    <h3>Exames laboratoriais</h3>
+    ${labs.map(l=>`<div class="row lab">
+      <label>Data da coleta<input type="date" data-arr="labs" data-i="${l.i}" data-k="data" value="${esc(l.data||'')}"></label>
+      <label>Resultados<textarea rows="2" data-arr="labs" data-i="${l.i}" data-k="texto" placeholder="HB 9,7 | HT 30,9 | LEUCO 9760 | CR 13,3 | NA 139 | K 6,1">${esc(l.texto||'')}</textarea></label>
+      <button class="del" data-act="rmLab" data-id="${l.i}">×</button></div>`).join('')}
+    <button class="lnk" data-act="addLab">+ laboratório</button>
+    <h3>Evolução do dia</h3>
+    ${tx(p,'evolucao','Subjetivo e estado geral',4,'Queixas, aceitação de dieta, diurese, evacuações, sono…')}
+    <h3>Exame físico</h3>
+    ${tx(p,'exameFisico','Uma linha por sistema',6,'REG, CORADO, HIDRATADO…\nSSVV: PA | FC | FR | SpO2 | Tax | Dx\nACV: …\nAR: …\nABD: …\nMMII: …')}
+    <h3>Funcionalidade e pele (pesquisa) – preencher todo dia</h3>
     <div class="warn" id="cPesq"></div>
     <div class="grid">
       ${inp(p,'bradenHoje','Braden hoje','text','','inputmode="numeric"')}
@@ -266,12 +297,14 @@ function renderDetail(){
       ${sel(p,'cam','Delirium (CAM)',['negativo','positivo'])}
     </div><div class="calc" id="cBraden"></div>
     ${inp(p,'lpp','LPP','text','não / sim (local, estágio NPIAP, surgimento dd/mm)')}
-    <h3>Funcionalidade</h3><div class="grid">
+    <div class="grid" style="margin-top:10px">
       ${inp(p,'pps','PPS hoje (%)','text','','inputmode="numeric"')}
       ${inp(p,'katz','Katz hoje (/6)','text','','inputmode="numeric"')}
       ${inp(p,'ppsBasal','PPS basal (%)','text','','inputmode="numeric"')}
       ${inp(p,'katzBasal','Katz basal (/6)','text','','inputmode="numeric"')}
     </div>
+    <h3>Conduta</h3>
+    ${tx(p,'conduta','Uma conduta por linha',5,'MANTENHO AAS E CLOPIDOGREL\nLABORATÓRIO CONTROLE APÓS HEMODIÁLISE')}
     <h3>Pendências e alta</h3>
     ${ta(p,'pendencias','Pendências (exames a cobrar, pareceres)',3)}
     ${ta(p,'planoAlta','Plano de alta',2)}
@@ -280,22 +313,16 @@ function renderDetail(){
       ${inp(p,'katzAlta','Katz na alta (/6)','text','','inputmode="numeric"')}
       ${inp(p,'lppAlta','LPP na alta')}
     </div>
+    <details class="evo prev" open><summary>Como vai ficar o texto copiado</summary><pre id="prev"></pre></details>
     <div class="acts">
-      <button class="pri" data-act="copiarCab">Copiar cabeçalho da evolução</button>
+      <button class="pri" data-act="copiarTudo">Copiar evolução completa</button>
+      <button data-act="salvarHist">Salvar no histórico de hoje</button>
       ${p.status==='alta'?'<button data-act="reabrir">Reabrir internação</button>':'<button data-act="alta">Dar alta</button>'}
       <button class="del" data-act="excluir">Excluir paciente</button>
     </div>`;
   }else{
-    const evs=[...(p.evolucoes||[])].sort((a,b)=>(b.data||'').localeCompare(a.data||'')||(b.criado||0)-(a.criado||0));
-    h+=`<div class="grid"><label>Data<input type="date" id="evoData" value="${hoje()}"></label></div>
-    ${ta(p,'rascunho','Evolução (rascunho salva sozinho)',16,'Cole aqui a evolução do dia…')}
-    <div class="acts">
-      <button class="pri" data-act="salvarEvo">Salvar evolução</button>
-      <button data-act="usarUltima">Começar da última</button>
-      <button data-act="inserirCab">Inserir cabeçalho</button>
-      <button data-act="copiarRasc">Copiar</button>
-    </div>
-    <h3>Histórico (${evs.length})</h3>
+    const evs=ordEvs(p);
+    h+=`<p class="mute">Cada dia salvo fica guardado aqui. Use “Salvar no histórico de hoje” na aba Evolução.</p>
     ${evs.length?evs.map(e=>`<details class="evo"><summary>${ddmmaa(e.data)}${p.dih?' · D'+diasEntre(p.dih,e.data):''}</summary><pre>${esc(e.texto)}</pre>
       <button class="lnk" data-act="copiarEvo" data-id="${esc(e.id)}">Copiar</button>
       <button class="lnk del" data-act="rmEvo" data-id="${esc(e.id)}">Excluir</button></details>`).join(''):'<p class="mute">Nenhuma evolução salva.</p>'}`;
@@ -310,24 +337,44 @@ function updateCalc(p){
   (p.disp||[]).forEach((d,i)=>set('cDisp'+i,d.inicio?'D'+diaN(d.inicio):''));
   set('cBraden',p.bradenHoje?'Braden '+p.bradenHoje+': '+riscoBraden(p.bradenHoje):'');
   set('cPesq',p.status!=='alta'&&p.pesqData!==hoje()?'Braden, mobilidade, CAM e LPP ainda não atualizados hoje'+(p.pesqData?' (último: '+ddmm(p.pesqData)+')':'')+'.':'');
+  set('prev',textoEvolucao(p));
 }
-function cabecalho(p){
+const limpa=t=>(t||'').split('\n').map(s=>s.trim()).filter(Boolean);
+const itens=t=>{const l=limpa(t);return l.length?l.map(s=>/^[-•>]/.test(s)?s:'- '+s).join('\n'):'_'};
+function problemas(t){let n=0;const l=limpa(t);if(!l.length)return '_';return l.map(s=>s.startsWith('>')?'   '+s:(++n)+'. '+s.replace(/^\d+[.)]\s*/,'')).join('\n')}
+function textoEvolucao(p){
   const atb=(p.atbs||[]).filter(a=>a.nome).map(a=>`${a.nome} (D${a.inicio?diaN(a.inicio):'_'}/${v(a.dias)})`).join(', ')||'_';
   const disp=(p.disp||[]).filter(d=>d.tipo).map(d=>`${d.tipo} (D${d.inicio?diaN(d.inicio):'_'})`).join(', ')||'_';
   const br=p.bradenHoje?`${p.bradenHoje} (${riscoBraden(p.bradenHoje)})`:'_';
+  const labs=(p.labs||[]).filter(l=>(l.texto||'').trim()).sort((a,b)=>(b.data||'').localeCompare(a.data||''))
+    .map(l=>`- ${l.data?ddmm(l.data):'_'}: ${limpa(l.texto).join(' | ')}`).join('\n')||'_';
+  const umaLinha=t=>vazio(t)?'_':limpa(t).join('; ');
   return [
     `EVOLUÇÃO CLÍNICA MÉDICA – DIH ${p.dih?ddmm(p.dih)+' (D'+diaN(p.dih)+')':'_'}`,
     `Leito ${v(p.leito)} | ${v(p.iniciais)}, ${v(p.idade)}`,
-    `Dx principal: ${v(p.dx)}`,
-    `Comorbidades: ${v(p.comorb).replace(/\s*\n+\s*/g,'; ')}`,
+    `HD: ${v(p.dx)}`,
+    `HPMA: ${umaLinha(p.hpma)}`,
+    `AP: ${umaLinha(p.comorb)}`,
+    `MUC: ${umaLinha(p.muc)}`,
     `Alergias: ${v(p.alergias)}`,
     `ATB: ${atb} | Dispositivos: ${disp}`,
     `Profilaxia TEV: ${v(p.tev)}`,
+    '',
+    '#HD:',problemas(p.problemas),
+    '#EXAMES COMPLEMENTARES:',itens(p.examesCompl),
+    '#EXAMES LABORATORIAIS:',labs,
+    '#EVOLUÇÃO:',vazio(p.evolucao)?'_':limpa(p.evolucao).join('\n'),
+    '#EXAME FÍSICO:',itens(p.exameFisico),
+    '#FUNCIONALIDADE E PELE:',
     `Braden hoje: ${br} | admissão: ${v(p.bradenAdm)}`,
     `LPP: ${v(p.lpp)}`,
     `Mobilidade: ${v(p.mobilidade)}`,
     `Delirium (CAM): ${v(p.cam)}`,
-    `PPS: ${v(p.pps)}% | Katz: ${v(p.katz)}/6 | basal pré-internação: PPS ${v(p.ppsBasal)}% / Katz ${v(p.katzBasal)}/6`
+    `PPS: ${v(p.pps)}% | Katz: ${v(p.katz)}/6 | basal pré-internação: PPS ${v(p.ppsBasal)}% / Katz ${v(p.katzBasal)}/6`,
+    '#CONDUTA:',itens(p.conduta),
+    '',
+    `Pendências: ${umaLinha(p.pendencias)}`,
+    `Plano de alta: ${umaLinha(p.planoAlta)}`
   ].join('\n');
 }
 async function copiar(t){
@@ -342,9 +389,10 @@ function baixar(nome,conteudo,tipo){
 
 /* ---------- Eventos ---------- */
 const PESQ=['bradenHoje','lpp','mobilidade','cam'];
+const DIARIOS=['evolucao','exameFisico','conduta','problemas','examesCompl'];
 function onEdit(e){
   const t=e.target,p=pac();if(!p)return;
-  if(t.dataset.f){if(p[t.dataset.f]===t.value)return;p[t.dataset.f]=t.value;if(PESQ.includes(t.dataset.f))p.pesqData=hoje()}
+  if(t.dataset.f){if(p[t.dataset.f]===t.value)return;p[t.dataset.f]=t.value;if(PESQ.includes(t.dataset.f))p.pesqData=hoje();if(DIARIOS.includes(t.dataset.f)){p.ed=p.ed||{};p.ed[t.dataset.f]=hoje();const o=t.closest('label')&&t.closest('label').querySelector('.old');if(o)o.remove()}}
   else if(t.dataset.arr){const it=(p[t.dataset.arr]||[])[+t.dataset.i];if(!it||it[t.dataset.k]===t.value)return;it[t.dataset.k]=t.value}
   else return;
   touch(p);renderList();updateCalc(p);
@@ -358,8 +406,8 @@ document.addEventListener('click',async e=>{
   switch(act){
     case 'novo':{
       if(!ready()){openCfg();return}
-      const n={id:uid(),criado:Date.now(),status:'internado',leito:'',iniciais:'',idade:'',dih:hoje(),notas:'',atbs:[],disp:[],evolucoes:[],rascunho:''};
-      S.data.pacientes.push(n);S.sel=n.id;S.tab='dados';S.altas=false;touch(n);renderAll();
+      const n={id:uid(),criado:Date.now(),status:'internado',leito:'',iniciais:'',idade:'',dih:hoje(),notas:'',atbs:[],disp:[],evolucoes:[],labs:[]};
+      S.data.pacientes.push(n);S.sel=n.id;S.tab='evol';S.altas=false;touch(n);renderAll();
       const l=document.querySelector('[data-f="leito"]');if(l)l.focus();break}
     case 'sel':S.sel=id;renderAll();window.scrollTo(0,0);break;
     case 'back':S.sel=null;renderAll();break;
@@ -376,21 +424,16 @@ document.addEventListener('click',async e=>{
         const i=S.data.pacientes.indexOf(p);S.data.pacientes[i]={id:p.id,excluido:true,atualizado:Date.now()};
         S.dirty=true;schedule(500);S.sel=null;renderAll()}
       break;
-    case 'copiarCab':copiar(cabecalho(p));break;
-    case 'inserirCab':p.rascunho=cabecalho(p)+(p.rascunho?'\n\n'+p.rascunho:'');touch(p);renderDetail();break;
-    case 'copiarRasc':copiar(p.rascunho||'');break;
-    case 'usarUltima':{
-      const evs=[...(p.evolucoes||[])].sort((a,b)=>(b.data||'').localeCompare(a.data||'')||(b.criado||0)-(a.criado||0));
-      if(!evs.length){alert('Ainda não há evolução salva.');break}
-      if(p.rascunho&&!confirm('Substituir o rascunho atual pela última evolução?'))break;
-      p.rascunho=evs[0].texto;touch(p);renderDetail();break}
-    case 'salvarEvo':{
-      if(!(p.rascunho||'').trim()){alert('O rascunho está vazio.');break}
-      const data=($('#evoData')||{}).value||hoje();
+    case 'copiarTudo':copiar(textoEvolucao(p));break;
+    case 'addLab':p.labs=p.labs||[];p.labs.push({data:hoje(),texto:''});touch(p);renderDetail();break;
+    case 'rmLab':if(confirm('Excluir este laboratório?')){p.labs.splice(+id,1);touch(p);renderDetail()}break;
+    case 'salvarHist':{
       p.evolucoes=p.evolucoes||[];
-      p.evolucoes.push({id:uid(),data,criado:Date.now(),texto:p.rascunho,
-        snap:{braden:p.bradenHoje||'',mobilidade:p.mobilidade||'',cam:p.cam||'',lpp:p.lpp||'',pps:p.pps||'',katz:p.katz||''}});
-      p.rascunho='';touch(p);renderDetail();break}
+      const d=hoje(),ja=p.evolucoes.find(x=>x.data===d);
+      if(ja&&!confirm('Já existe uma evolução salva hoje. Substituir pela versão atual?'))break;
+      const ev={id:ja?ja.id:uid(),data:d,criado:Date.now(),texto:textoEvolucao(p),
+        snap:{braden:p.bradenHoje||'',mobilidade:p.mobilidade||'',cam:p.cam||'',lpp:p.lpp||'',pps:p.pps||'',katz:p.katz||''}};
+      p.evolucoes=p.evolucoes.filter(x=>x.data!==d);p.evolucoes.push(ev);touch(p);renderDetail();setStatus('Evolução de hoje salva no histórico','');break}
     case 'copiarEvo':{const ev=p.evolucoes.find(x=>x.id===id);if(ev)copiar(ev.texto);break}
     case 'rmEvo':if(confirm('Excluir esta evolução?')){p.evolucoes=p.evolucoes.filter(x=>x.id!==id);touch(p);renderDetail()}break;
     case 'cfg':openCfg();break;
