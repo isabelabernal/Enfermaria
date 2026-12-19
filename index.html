@@ -444,7 +444,17 @@ async function conectar(){
     if(!r.ok)throw new Error(await errMsg(r));
     const j=await r.json();
     if(!j.private)throw new Error('esse repositório é PÚBLICO. Deixe-o privado antes de guardar pacientes nele.');
-  }catch(e){cfg=old.cfg;token=old.token;$('#cMsg').textContent='Não conectou: '+e.message;return}
+  }catch(e){
+    let extra='';
+    try{
+      const r2=await fetch('https://api.github.com/user/repos?per_page=100',{headers:headers(),cache:'no-store'});
+      if(r2.status===401)extra=' A chave colada não é válida (foi apagada ou copiada pela metade).';
+      else if(r2.ok){
+        const l=(await r2.json()).filter(x=>x.private).map(x=>x.name);
+        extra=l.length?' Pastas privadas que esta chave enxerga: '+l.join(', ')+'.':' Esta chave não enxerga NENHUMA pasta privada: em "Repository access" ficou marcado "Public repositories". Faça a chave de novo escolhendo "Only select repositories" → Enfermaria-dados.';
+      }
+    }catch(x){}
+    cfg=old.cfg;token=old.token;$('#cMsg').textContent='Não conectou: '+e.message+'.'+extra;return}
   localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
   localStorage.removeItem(TOK_KEY);sessionStorage.removeItem(TOK_KEY);
   if($('#cRemember').checked)localStorage.setItem(TOK_KEY,token);else{sessionStorage.setItem(TOK_KEY,token);localStorage.removeItem(CACHE_KEY)}
