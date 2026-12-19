@@ -42,6 +42,7 @@ textarea.big{min-height:62vh}
 .row.cult{grid-template-columns:170px 220px 1fr auto}
 .old{color:var(--warn);font-size:12px;font-weight:600}
 .acts.top{margin:0 0 6px}
+.acts.mini{margin:0 0 8px}
 .prev{margin-top:18px}
 textarea{font-family:inherit}
 .calc{font-size:13px;color:var(--acc);font-weight:600;padding:0 4px 10px;white-space:nowrap}
@@ -161,7 +162,8 @@ function merge(a,b){
   const m=new Map();
   for(const p of a.pacientes)m.set(p.id,p);
   for(const p of b.pacientes){const q=m.get(p.id);if(!q||(p.atualizado||0)>(q.atualizado||0))m.set(p.id,p)}
-  return {versao:1,pacientes:[...m.values()]};
+  const ca=a.config||{},cb=b.config||{};
+  return {versao:1,config:(cb.atualizado||0)>(ca.atualizado||0)?cb:ca,pacientes:[...m.values()]};
 }
 function cache(){if(lembrar()){try{localStorage.setItem(CACHE_KEY,JSON.stringify(S.data))}catch(e){}}}
 function schedule(ms){clearTimeout(S.timer);S.timer=setTimeout(save,ms)}
@@ -296,7 +298,8 @@ function renderDetail(){
     <h3>Evolução do dia</h3>
     ${tx(p,'evolucao','Subjetivo e estado geral',4,'Queixas, aceitação de dieta, diurese, evacuações, sono…')}
     <h3>Exame físico</h3>
-    ${tx(p,'exameFisico','Uma linha por sistema',6,'REG, CORADO, HIDRATADO…\nSSVV: PA | FC | FR | SpO2 | Tax | Dx\nACV: …\nAR: …\nABD: …\nMMII: …')}
+    <div class="acts mini"><button data-act="efMolde">Usar exame físico normal</button><button class="lnk" data-act="efSalvar">Salvar o atual como meu molde</button></div>
+    ${tx(p,'exameFisico','Uma linha por sistema',9,'REG, CORADO, HIDRATADO…\nSSVV: PA | FC | FR | SpO2 | Tax | Dx\nACV: …\nAR: …\nABD: …\nMMII: …')}
     <h3>Funcionalidade e pele (pesquisa) – preencher todo dia</h3>
     <div class="warn" id="cPesq"></div>
     <div class="grid">
@@ -400,6 +403,14 @@ function baixar(nome,conteudo,tipo){
 }
 
 /* ---------- Eventos ---------- */
+const EF_NORMAL=`BEG, LOTE, CORADO, HIDRATADO, ACIANÓTICO, ANICTÉRICO, AFEBRIL
+SSVV: PA _ | FC _ | FR _ | SpO2 _% EM AA | TAX _ | DX _
+ACV: RCR 2T, BNF, SEM SOPROS
+AR: MV+ BILATERALMENTE, SEM RA, EUPNEICO EM AA
+ABD: PLANO, FLÁCIDO, RHA+, INDOLOR À PALPAÇÃO SUPERFICIAL E PROFUNDA, SEM VMG PALPÁVEIS, SEM SINAIS DE IRRITAÇÃO PERITONEAL
+MMII: SEM EDEMAS, PANTURRILHAS LIVRES, SEM SINAIS DE TVP, TEC < 3S
+PELE: ÍNTEGRA, SEM LPP
+NEURO: VIGIL, ORIENTADO, GLASGOW 15, SEM DÉFICITS FOCAIS`;
 const PESQ=['bradenHoje','lpp','mobilidade','cam'];
 const DIARIOS=['evolucao','exameFisico','conduta','problemas','examesCompl'];
 function onEdit(e){
@@ -439,6 +450,14 @@ document.addEventListener('click',async e=>{
     case 'copiarTudo':copiar(textoEvolucao(p));break;
     case 'addLab':p.labs=p.labs||[];p.labs.push({data:hoje(),texto:''});touch(p);renderDetail();break;
     case 'rmLab':if(confirm('Excluir este laboratório?')){p.labs.splice(+id,1);touch(p);renderDetail()}break;
+    case 'efMolde':{
+      if(!vazio(p.exameFisico)&&!confirm('Substituir o exame físico atual pelo molde normal?'))break;
+      p.exameFisico=(S.data.config&&S.data.config.moldeEF)||EF_NORMAL;p.ed=p.ed||{};p.ed.exameFisico=hoje();touch(p);renderDetail();
+      const t=document.querySelector('[data-f="exameFisico"]');if(t){t.scrollIntoView({block:'center'});t.focus()}break}
+    case 'efSalvar':{
+      if(vazio(p.exameFisico)){alert('O exame físico está vazio.');break}
+      if(!confirm('Usar o exame físico deste paciente como molde para todos os pacientes?'))break;
+      S.data.config={...(S.data.config||{}),moldeEF:p.exameFisico,atualizado:Date.now()};S.dirty=true;schedule(500);setStatus('Molde de exame físico salvo','');break}
     case 'addCult':p.culturas=p.culturas||[];p.culturas.push({data:hoje(),material:'',resultado:''});touch(p);renderDetail();break;
     case 'rmCult':if(confirm('Excluir esta cultura?')){p.culturas.splice(+id,1);touch(p);renderDetail()}break;
     case 'salvarHist':{
